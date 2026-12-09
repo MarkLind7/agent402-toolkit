@@ -21,6 +21,32 @@ export interface Wallet {
   signBytes(message: Uint8Array): Promise<Uint8Array>;
 }
 
+/**
+ * Display balance from a getTokenAccountsByOwner (jsonParsed) answer. An RPC error or a malformed answer is
+ * "unavailable", never "0" (bounty #26 run on #34: a failed read right after settle showed "0 USDC" while the
+ * account held 3.0). No token account = "0". Several token accounts for one mint are added up (atomic amounts).
+ * Display only: no payment rule or limit reads this value.
+ */
+export function tokenBalanceFromRpc(j: unknown): string {
+  const value = (j as { result?: { value?: unknown } } | null)?.result?.value;
+  if (!Array.isArray(value)) return 'unavailable';
+  if (value.length === 0) return '0';
+  let total = 0n;
+  let decimals: number | undefined;
+  for (const v of value) {
+    const ta = (v as { account?: { data?: { parsed?: { info?: { tokenAmount?: { amount?: unknown; decimals?: unknown } } } } } })?.account?.data?.parsed?.info?.tokenAmount;
+    if (!ta || typeof ta.amount !== 'string' || !/^\d+$/.test(ta.amount) || typeof ta.decimals !== 'number' || !Number.isInteger(ta.decimals) || ta.decimals < 0 || ta.decimals > 18) return 'unavailable';
+    if (decimals !== undefined && decimals !== ta.decimals) return 'unavailable';
+    decimals = ta.decimals;
+    total += BigInt(ta.amount);
+  }
+  const d = decimals ?? 0;
+  if (d === 0) return total.toString();
+  const s = total.toString().padStart(d + 1, '0');
+  const frac = s.slice(-d).replace(/0+$/, '');
+  return frac ? `${s.slice(0, -d)}.${frac}` : s.slice(0, -d);
+}
+
 export async function loadWallet(keyPath: string, policy: PayPolicy, rpcUrl?: string): Promise<Wallet> {
   const bytes = Uint8Array.from(JSON.parse(readFileSync(keyPath, 'utf8')) as number[]);
   const signer = await createKeyPairSignerFromBytes(bytes);
@@ -67,8 +93,7 @@ export async function loadWallet(keyPath: string, policy: PayPolicy, rpcUrl?: st
         if (!mint || (sym === 'A402' && !policy.allowedAssets.includes('A402'))) continue;
         try {
           const r = await fetch(rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTokenAccountsByOwner', params: [signer.address, { mint }, { encoding: 'jsonParsed' }] }) });
-          const j = (await r.json()) as { result?: { value: { account: { data: { parsed: { info: { tokenAmount: { uiAmountString: string } } } } } }[] } };
-          out[sym] = j.result?.value[0]?.account.data.parsed.info.tokenAmount.uiAmountString ?? '0';
+          out[sym] = r.ok ? tokenBalanceFromRpc(await r.json()) : 'unavailable';
         } catch { out[sym] = 'unavailable'; }
       }
       return out;
