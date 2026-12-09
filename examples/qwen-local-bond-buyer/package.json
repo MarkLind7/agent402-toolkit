@@ -1,0 +1,15 @@
+{
+  "name": "qwen-local-bond-buyer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node agent.mjs" },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "2.0.30",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.99.0",
+    "ai": "6.0.100",
+    "zod": "4.6.7"
+  }
+}
