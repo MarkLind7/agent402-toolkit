@@ -27,6 +27,10 @@ on:
           Command run from the repository root. Available env: DEMO_CONFIG (MCP config file),
           DEMO_BUYER, DEMO_SELLER (addresses), DEMO_URL (seller base URL), MODEL_URL, MODEL
         required: true
+      context:
+        description: Ollama context length in tokens (OLLAMA_CONTEXT_LENGTH; the server default is too short for the demo's tool list)
+        required: false
+        default: '16384'
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ jobs:
       FOLDER: ${{ inputs.folder }}
       MODEL: ${{ inputs.model }}
       RUN_CMD: ${{ inputs.run }}
+      CONTEXT: ${{ inputs.context }}
       SURFPOOL_VERSION: v1.7.0
       SURFPOOL_SHA256: 5bef2b0b186a74622508f104b6d2e4e2db040932b6d8f3a811172e241f802a63
       OLLAMA_VERSION: v0.40.17
@@ -58,6 +63,7 @@ jobs:
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be a full commit SHA"; exit 1; }
           [[ "$FOLDER" =~ ^[a-z0-9][a-z0-9._-]{0,80}$ ]] || { echo "bad folder name"; exit 1; }
           [[ "$MODEL" =~ ^[A-Za-z0-9._:/-]{1,100}$ ]] || { echo "bad model tag"; exit 1; }
+          [[ "$CONTEXT" =~ ^[0-9]{4,6}$ ]] && (( CONTEXT >= 2048 && CONTEXT <= 131072 )) || { echo "context must be 2048..131072"; exit 1; }
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -108,7 +114,7 @@ jobs:
           rm "$RUNNER_TEMP/ollama.tar.zst"
           bin="$(find "$RUNNER_TEMP/ollama" -type f -name ollama -perm -u+x | head -1)"
           [ -n "$bin" ] || { echo "ollama binary not found in the archive"; exit 1; }
-          OLLAMA_HOST=127.0.0.1:11434 nohup "$bin" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH="$CONTEXT" nohup "$bin" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 2; done
           OLLAMA_HOST=127.0.0.1:11434 "$bin" pull "$MODEL"
 
