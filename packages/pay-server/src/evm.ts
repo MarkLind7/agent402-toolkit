@@ -291,11 +291,15 @@ export function createEvmPaymentGate(c: EvmGateConfig): EvmPaymentGate {
       if (!auth) return refuse('invalid_payload', 'Only an EIP-3009 transferWithAuthorization payload is accepted.');
       if (auth.to.toLowerCase() !== c.payTo.toLowerCase()) return refuse('recipient_mismatch', 'The authorization pays a different address.');
       if (BigInt(auth.value) !== BigInt(accepted.amount)) return refuse('amount_mismatch', 'The authorization amount differs from the price.');
-      if (BigInt(auth.validBefore) * 1000n <= BigInt(now())) return refuse('payment_expired', 'The authorization has expired.');
-
       const key = await sha256Hex(`${c.network}|${auth.from.toLowerCase()}|${auth.nonce.toLowerCase()}`);
       const claim = await ledger.claim(key, now());
       if (!claim.ok) return json(409, { error: 'payment_already_used', state: claim.state, message: claim.state === 'fulfilled' ? 'This payment has already been used.' : 'This payment is being processed.' });
+      // Expiry is checked after the claim: a retry of a payment whose settlement result is unknown is decided on chain only (below),
+      // so a buyer whose transfer landed before validBefore is not refused after it; a fresh expired authorization is released and refused.
+      if (claim.state !== 'settle_unknown' && BigInt(auth.validBefore) * 1000n <= BigInt(now())) {
+        await ledger.release(key);
+        return refuse('payment_expired', 'The authorization has expired.');
+      }
       const info: PaymentInfo = { asset: accepted.asset, amount: accepted.amount, payTo: accepted.payTo, network: accepted.network };
 
       // A previous settlement result is unknown: decide on-chain only (never settle twice)

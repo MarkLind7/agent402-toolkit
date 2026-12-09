@@ -1,6 +1,6 @@
 {
   "name": "@agent402-dev/pay-mcp",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "mcpName": "io.github.agent402-dev/a402-pay-mcp",
   "private": true,
   "description": "MCP server that lets an AI agent pay x402 APIs (USDC, PREQ) from the user's own wallet within spend limits and allowlists.",

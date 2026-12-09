@@ -275,4 +275,38 @@ describe('pay-server evm gate: caches and preempted settlement', () => {
     expect(s.runs.n).toBe(1);
     expect(s.f.calls.settle).toBe(1);
   });
+  it('221: a payment that landed on chain is delivered on a retry after validBefore; an unpaid expired settle_unknown entry is released', async () => {
+    const s = setup({ settle: 'throw' });
+    const a = await accepted(s.h);
+    // A: settle result unknown, the transfer lands, the buyer retries only after validBefore
+    const p = pay(a, { validBefore: String(NOW / 1000 + 10) });
+    s.f.calls.settle = 0;
+    const first = await s.h(get({ 'payment-signature': p.header }));
+    expect([502, 503, 504]).toContain(first.status);
+    s.c.used.add(`${BUYER.toLowerCase()}|${p.authorization.nonce}`);
+    s.clock.t = NOW + 11_000;
+    const paidRetry = await s.h(get({ 'payment-signature': p.header }));
+    expect(paidRetry.status).toBe(200);
+    expect(paidRetry.headers.get('x-payment-confirmation')).toBe('confirmed');
+    // B: settle result unknown, the transfer never lands, validBefore passes → refused and the ledger entry is released
+    const q = pay(a, { validBefore: String(s.clock.t / 1000 + 10) });
+    const firstQ = await s.h(get({ 'payment-signature': q.header }));
+    expect([502, 503, 504]).toContain(firstQ.status);
+    s.clock.t += 11_000;
+    const unpaidRetry = await s.h(get({ 'payment-signature': q.header }));
+    expect(unpaidRetry.status).toBe(402);
+    expect((await unpaidRetry.json()).reason).toBe('payment_expired');
+    expect(s.store.size).toBe(1);
+  });
+
+  it('221: a fresh expired authorization is refused without leaving a ledger entry', async () => {
+    const s = setup();
+    const a = await accepted(s.h);
+    const p = pay(a, { validBefore: String(NOW / 1000 - 1) });
+    const r = await s.h(get({ 'payment-signature': p.header }));
+    expect(r.status).toBe(402);
+    expect((await r.json()).reason).toBe('payment_expired');
+    expect(s.store.size).toBe(0);
+    expect(s.f.calls).toEqual({ verify: 0, settle: 0 });
+  });
 });

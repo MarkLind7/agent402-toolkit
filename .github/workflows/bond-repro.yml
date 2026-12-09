@@ -1,0 +1,147 @@
+name: Bond demo reproduction (maintainer run)
+
+# Runs one reviewed example from an open pull request against the local Bond v2 demo:
+# Surfpool mainnet fork (reads mainnet accounts, sends nothing), the demo seller, and a local model
+# served by Ollama on an OpenAI-compatible endpoint. No repository secrets are used, the token is
+# read-only and is not kept in the checkout, and only the reviewed commit's example folder is taken
+# from the pull request. Everything else (the demo, pay-mcp) comes from main.
+# Started by hand only (workflow_dispatch), by a maintainer, after reading the pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+      sha:
+        description: Reviewed head commit of that pull request (full 40-character SHA)
+        required: true
+      folder:
+        description: Example folder name under examples/ added by that pull request
+        required: true
+      model:
+        description: Ollama model tag (for example qwen3:4b or qwen2.5:3b)
+        required: true
+      run:
+        description: >-
+          Command run from the repository root. Available env: DEMO_CONFIG (MCP config file),
+          DEMO_BUYER, DEMO_SELLER (addresses), DEMO_URL (seller base URL), MODEL_URL, MODEL
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bond-repro
+  cancel-in-progress: false
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PR: ${{ inputs.pr }}
+      SHA: ${{ inputs.sha }}
+      FOLDER: ${{ inputs.folder }}
+      MODEL: ${{ inputs.model }}
+      RUN_CMD: ${{ inputs.run }}
+      SURFPOOL_VERSION: v1.7.0
+      SURFPOOL_SHA256: 5bef2b0b186a74622508f104b6d2e4e2db040932b6d8f3a811172e241f802a63
+      OLLAMA_VERSION: v0.40.17
+      OLLAMA_SHA256: 1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af
+      MODEL_URL: http://127.0.0.1:11434/v1
+    steps:
+      - name: Check inputs
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]{1,6}$ ]] || { echo "pr must be a number"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be a full commit SHA"; exit 1; }
+          [[ "$FOLDER" =~ ^[a-z0-9][a-z0-9._-]{0,80}$ ]] || { echo "bad folder name"; exit 1; }
+          [[ "$MODEL" =~ ^[A-Za-z0-9._:/-]{1,100}$ ]] || { echo "bad model tag"; exit 1; }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take only the reviewed example folder from the pull request
+        run: |
+          set -euo pipefail
+          git fetch --no-tags "https://github.com/${GITHUB_REPOSITORY}.git" "+refs/pull/${PR}/head:refs/remotes/pr/head"
+          head="$(git rev-parse refs/remotes/pr/head)"
+          [ "$head" = "$SHA" ] || { echo "pull request head is $head, not the reviewed $SHA - review the new commits first"; exit 1; }
+          base="$(git merge-base origin/main "$SHA")"
+          changed="$(git diff --name-only "$base" "$SHA")"
+          echo "$changed"
+          outside="$(printf '%s\n' "$changed" | grep -v "^examples/${FOLDER}/" || true)"
+          [ -z "$outside" ] || { echo "the pull request changes files outside examples/${FOLDER}/:"; echo "$outside"; exit 1; }
+          [ ! -e "examples/${FOLDER}" ] || { echo "examples/${FOLDER} already exists on main"; exit 1; }
+          git checkout "$SHA" -- "examples/${FOLDER}"
+          git status --short
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install the repository (main)
+        run: npm ci
+
+      - name: Install Surfpool (pinned, checksum)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/surfpool"
+          curl -fsSL -o "$RUNNER_TEMP/surfpool.tar.gz" "https://github.com/solana-foundation/surfpool/releases/download/${SURFPOOL_VERSION}/surfpool-linux-x64.tar.gz"
+          echo "${SURFPOOL_SHA256}  $RUNNER_TEMP/surfpool.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/surfpool.tar.gz" -C "$RUNNER_TEMP/surfpool"
+          bin="$(find "$RUNNER_TEMP/surfpool" -type f -name surfpool | head -1)"
+          chmod +x "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+
+      - name: Install Ollama (pinned, checksum) and pull the model
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "https://github.com/ollama/ollama/releases/download/${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst"
+          echo "${OLLAMA_SHA256}  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama"
+          tar --use-compress-program=unzstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama"
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+          bin="$(find "$RUNNER_TEMP/ollama" -type f -name ollama -perm -u+x | head -1)"
+          [ -n "$bin" ] || { echo "ollama binary not found in the archive"; exit 1; }
+          OLLAMA_HOST=127.0.0.1:11434 nohup "$bin" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 2; done
+          OLLAMA_HOST=127.0.0.1:11434 "$bin" pull "$MODEL"
+
+      - name: Start the fork and the demo seller
+        run: |
+          set -euo pipefail
+          nohup surfpool start --network mainnet --no-tui > "$RUNNER_TEMP/surfpool.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s -m 2 http://127.0.0.1:8899 -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok && break
+            sleep 2
+          done
+          nohup npx tsx packages/pay-mcp/examples/bond-v2-demo/demo.ts --serve > "$RUNNER_TEMP/demo.log" 2>&1 &
+          for i in $(seq 1 90); do grep -q 'MCP server config (stdio) for your agent framework:' "$RUNNER_TEMP/demo.log" && break; sleep 2; done
+          cat "$RUNNER_TEMP/demo.log"
+          config="$(sed -n 's/^MCP server config (stdio) for your agent framework: //p' "$RUNNER_TEMP/demo.log" | head -1)"
+          [ -n "$config" ] && [ -f "$config" ] || { echo "demo did not start"; exit 1; }
+          line="$(grep -m1 '^demo seller [1-9A-HJ-NP-Za-km-z]\{32,44\} | demo buyer ' "$RUNNER_TEMP/demo.log")"
+          seller="$(printf '%s\n' "$line" | sed -E 's/^demo seller ([1-9A-HJ-NP-Za-km-z]+) \| demo buyer ([1-9A-HJ-NP-Za-km-z]+).*/\1/')"
+          buyer="$(printf '%s\n' "$line" | sed -E 's/^demo seller ([1-9A-HJ-NP-Za-km-z]+) \| demo buyer ([1-9A-HJ-NP-Za-km-z]+).*/\2/')"
+          url="$(sed -n -E 's/^demo seller (http:\/\/127\.0\.0\.1:[0-9]+) \|.*/\1/p' "$RUNNER_TEMP/demo.log" | head -1)"
+          {
+            echo "DEMO_CONFIG=$config"
+            echo "DEMO_BUYER=$buyer"
+            echo "DEMO_SELLER=$seller"
+            echo "DEMO_URL=$url"
+          } >> "$GITHUB_ENV"
+
+      - name: Run the example
+        run: bash -c "$RUN_CMD"
+
+      - name: Logs
+        if: always()
+        run: |
+          for f in demo.log surfpool.log ollama.log; do
+            echo "== $f (last 80 lines)"; tail -n 80 "$RUNNER_TEMP/$f" 2>/dev/null || true
+          done

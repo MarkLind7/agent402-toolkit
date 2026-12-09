@@ -20,6 +20,9 @@ export interface SpecVerifyResult {
   coverUsd: number | null;
   readAtSlot?: number;
   readCommitment?: 'confirmed';
+  /** eip155:* only: the block number read (the `safe` block). */
+  readAtBlock?: number;
+  readFinality?: 'safe';
   /** Always false: a balance read is not cover reserved for one payment. */
   reservedForThisPayment: false;
 }
@@ -29,7 +32,9 @@ export interface SpecPolicy {
   supportedNetworks: string[];
   trustedPrograms: string[];
   usdcMint: string;
-  /** Sends one JSON-RPC request; defaults to fetch. */
+  /** eip155:* only: USDC address per `eip155:<id>` network, for coverUsd. */
+  evmUsdc?: Record<string, string>;
+  /** Sends one JSON-RPC request (a batch array on eip155:*); defaults to fetch. */
   post?: (url: string, body: unknown) => Promise<unknown>;
 }
 
@@ -62,6 +67,8 @@ async function defaultPost(url: string, body: unknown): Promise<unknown> {
 
 export async function verifyBondInfo(info: BondInfo, policy: SpecPolicy): Promise<SpecVerifyResult> {
   if (!policy.supportedNetworks.includes(info.network)) return result(['bond_network_unsupported']);
+  if (info.network.startsWith('eip155:')) return verifyEip155(info, policy);
+  if (!info.network.startsWith('solana:')) return result(['bond_network_unsupported']);
   if (!policy.trustedPrograms.includes(info.bondProgram)) return result(['bond_program_untrusted']);
   if (!(['bondProgram', 'seller', 'bondAccount', 'asset'] as const).every((k) => B58.test(info[k]))) return result(['bond_invalid']);
   const body = { jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [info.bondAccount, { encoding: 'jsonParsed', commitment: 'confirmed' }] };
@@ -99,5 +106,88 @@ export async function verifyBondInfo(info: BondInfo, policy: SpecPolicy): Promis
   const maxCover = BigInt(info.maxCover);
   if (balance < maxCover) codes.push('bond_below_max_cover');
   const coverUsd = codes.length === 0 && info.asset === policy.usdcMint ? Number(maxCover) / 1e6 : null;
+  return result(codes, { balance: balance.toString(), coverUsd, ...at });
+}
+
+// ---- eip155:* network rules (draft revision 3), no binding profile. Mirrors python verify_eip155 and
+// ../../test-vectors-spec-eip155.json: two batch reads at the `safe` block (eth_chainId + eth_getBlockByNumber, then
+// ERC-20 decimals() + balanceOf(bondAccount)); bondAccount must equal seller (case-insensitive, no EIP-55 check).
+// A pass is funding_visible only: allowances granted from bondAccount cannot be listed from chain state.
+const EVM_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const EIP155 = /^eip155:([1-9][0-9]{0,18})$/;
+const WORD = /^0x[0-9a-fA-F]{64}$/;
+const QTY = /^0x(0|[1-9a-fA-F][0-9a-fA-F]{0,15})$/;
+const SEL_DECIMALS = '0x313ce567';
+const SEL_BALANCE_OF = '0x70a08231';
+
+function batchItems(answer: unknown, n: number): Record<string, unknown>[] | null {
+  if (!Array.isArray(answer) || answer.length !== n) return null;
+  const byId = new Map<unknown, Record<string, unknown>>();
+  for (const a of answer) if (isObj(a)) byId.set(a.id, a);
+  const items = Array.from({ length: n }, (_, i) => byId.get(i + 1));
+  return items.every((a) => a !== undefined) ? (items as Record<string, unknown>[]) : null;
+}
+
+function reverted(item: Record<string, unknown>): boolean {
+  const err = item.error;
+  if (!isObj(err)) return false;
+  return err.code === 3 || (typeof err.message === 'string' && err.message.toLowerCase().includes('revert'));
+}
+
+export async function verifyEip155(info: BondInfo, policy: SpecPolicy): Promise<SpecVerifyResult> {
+  const m = EIP155.exec(info.network);
+  if (!m) return result(['bond_network_unsupported']);
+  const chainId = BigInt(m[1]);
+  if (!policy.trustedPrograms.some((p) => p.toLowerCase() === info.bondProgram.toLowerCase())) return result(['bond_program_untrusted']);
+  if (!(['bondProgram', 'seller', 'bondAccount', 'asset'] as const).every((k) => EVM_ADDR.test(info[k]))) return result(['bond_invalid']);
+  const post = policy.post ?? defaultPost;
+  let first: unknown;
+  try {
+    first = await post(policy.rpcUrl, [
+      { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+      { jsonrpc: '2.0', id: 2, method: 'eth_getBlockByNumber', params: ['safe', false] },
+    ]);
+  } catch {
+    return result(['bond_read_failed']);
+  }
+  const f = batchItems(first, 2);
+  if (!f) return result(['bond_read_failed']);
+  const cid = f[0].result;
+  // A wrong-chain RPC endpoint cannot read the declared network: retryable with another endpoint, not a verdict.
+  if (!(typeof cid === 'string' && QTY.test(cid) && BigInt(cid) === chainId)) return result(['bond_read_failed']);
+  const blk = f[1].result;
+  const num = isObj(blk) ? blk.number : undefined;
+  if (!(typeof num === 'string' && QTY.test(num) && BigInt(num) <= BigInt(Number.MAX_SAFE_INTEGER))) return result(['bond_read_failed']);
+  const at: Partial<SpecVerifyResult> = { readAtBlock: Number(BigInt(num)), readFinality: 'safe' };
+  const asset = info.asset.toLowerCase();
+  const holder = info.bondAccount.toLowerCase();
+  let second: unknown;
+  try {
+    second = await post(policy.rpcUrl, [
+      { jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: asset, data: SEL_DECIMALS }, num] },
+      { jsonrpc: '2.0', id: 2, method: 'eth_call', params: [{ to: asset, data: SEL_BALANCE_OF + '0'.repeat(24) + holder.slice(2) }, num] },
+    ]);
+  } catch {
+    return result(['bond_read_failed']);
+  }
+  const s2 = batchItems(second, 2);
+  if (!s2) return result(['bond_read_failed']);
+  // A non-revert error (rate limit, node fault) is a failed read; a revert or a non-word answer means asset is not ERC-20.
+  if (s2.some((it) => 'error' in it && !reverted(it))) return result(['bond_read_failed']);
+  const decRaw = s2[0].result, balRaw = s2[1].result;
+  const decimals = typeof decRaw === 'string' && WORD.test(decRaw) ? BigInt(decRaw) : null;
+  const balance = typeof balRaw === 'string' && WORD.test(balRaw) ? BigInt(balRaw) : null;
+  const codes: BondCode[] = [];
+  const ownerOk = holder === info.seller.toLowerCase();
+  if (decimals === null || decimals > 255n || balance === null || balance >= 1n << 128n) {
+    codes.push('bond_not_token_account');
+    if (!ownerOk) codes.push('bond_owner_mismatch');
+    return result(codes, at);
+  }
+  if (!ownerOk) codes.push('bond_owner_mismatch');
+  const maxCover = BigInt(info.maxCover);
+  if (balance < maxCover) codes.push('bond_below_max_cover');
+  const usdc = policy.evmUsdc?.[info.network];
+  const coverUsd = codes.length === 0 && typeof usdc === 'string' && usdc.toLowerCase() === asset ? Number(maxCover) / 10 ** Number(decimals) : null;
   return result(codes, { balance: balance.toString(), coverUsd, ...at });
 }

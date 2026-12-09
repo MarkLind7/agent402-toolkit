@@ -59,11 +59,30 @@ describe('bond_v2_settle sends the buyer claim apart from the seller claim (181 
     expect(r.result).toBe('refused');
     expect(sent.length).toBe(0);
   });
-  it('a failing buyer transaction stops before the seller claim', async () => {
+  it('a buyer transaction whose send errors stops before the seller claim and is unknown, not failed (559 #34 review)', async () => {
     const { d, sent } = deps([new Error('rpc down')]);
     const r = await bondV2Settle(d, key().toBase58());
     expect(sent.length).toBe(1);
+    expect(r).toMatchObject({ result: 'unknown', transaction: expect.any(String) });
+    expect((r as { next?: string }).next).toContain('bond_v2_job_status');
+  });
+  it('a buyer transaction rejected on chain is failed', async () => {
+    const { d, sent } = deps([new Error('transaction abc failed: {"InstructionError":[0,{"Custom":6001}]}')]);
+    const r = await bondV2Settle(d, key().toBase58());
+    expect(sent.length).toBe(1);
     expect(r.result).toBe('failed');
+  });
+  it('a seller-only claim whose send errors is unknown; rejected on chain is failed', async () => {
+    const policy = policyFromEnv({ X402_ALLOWED_DOMAINS: 'seller.example' });
+    const raw = settledDeal(policy.mints.USDC);
+    raw[350] = 1; // buyer already claimed: only the seller claim is left
+    for (const [err, want] of [[new Error('fetch failed'), 'unknown'], [new Error('transaction xyz failed: custom'), 'failed']] as const) {
+      const { d } = deps([err]);
+      (d as unknown as { accounts: () => Promise<unknown> }).accounts = async () => [{ owner: PROGRAM, data: raw }];
+      (d as unknown as { signer: { address: string } }).signer.address = new PublicKey(raw.subarray(41, 73)).toBase58();
+      const r = await bondV2Settle(d, key().toBase58());
+      expect(r.result).toBe(want);
+    }
   });
 });
 

@@ -7,7 +7,7 @@ import {
   checkDeliveryV2, checkJobQuoteV2, checkJobTermsV2, deliverMessageV2, fromHex, JOB_MAX_INPUT_V2, jobHashV2, type JobDeliveryV2,
   type JobOpenV2, type JobQuoteV2, termsMatchQuoteV2, toBase64, toHex,
 } from '@agent402-dev/bond-client/job-v2';
-import { askHuman, balanceFitsDaily, bondAsset, type BondAsset, type BondSignDeps, dailyCheck, fmt, priceCapCheck, record } from './bond-sign.js';
+import { askHuman, balanceFitsDaily, bondAsset, type BondAsset, type BondSignDeps, dailyCheck, fmt, onChainFailure, priceCapCheck, record } from './bond-sign.js';
 import { assemble, ataOf, compileMessage, createAtaIdempotentIx, type Ix, parseTx, txId } from './bond-tx.js';
 import {
   acceptIxV2, acceptOpenUntil, claimIxV2, type DealRefV2, type DealV2, decodeDealV2, decodeOpenDataV2, dealPdaV2, openIxV2, settleIxV2, timeOutcomeV2,
@@ -106,10 +106,6 @@ const show = (a: BondAsset, v: bigint) => fmt(a, v);
 /** The transaction reached the chain and failed there (no tokens moved), as opposed to an unknown outcome. */
 /** Deal.outcome byte for Accepted (bond-client OUTCOMES[0]). */
 const OUTCOME_ACCEPTED = 0;
-// Also an RPC that refused to send it (preflight failure, e.g. too little balance): nothing was sent
-// Also a preflight refusal (the simulation failed, so the RPC did not forward it). Other RPC errors stay "unknown":
-// a gateway may answer an error after forwarding the transaction
-const onChainFailure = (msg: string) => /^transaction \S+ failed: /.test(msg) || /^rpc sendTransaction: .*(simulation failed|Blockhash not found|insufficient (funds|lamports))/i.test(msg);
 /** An open with this seller ended "unknown" in the last 3 minutes: wait for it before opening another. */
 export async function pendingUnknownOpen(d: BondV2Deps, seller: string): Promise<string | null> {
   const since = (d.now?.() ?? new Date()).getTime() - 180_000;
@@ -349,6 +345,8 @@ export async function bondV2Accept(d: BondV2Deps, url: string, deal: string) {
   }
 }
 
+const settleMayLand = 'This settlement may still land. Check the deal with bond_v2_job_status before calling bond_v2_settle again (calling it again is harmless: a settled and claimed deal is refused or has nothing to do).';
+
 /** bond_v2_settle: settle by time if possible and claim what is owed (no money leaves this wallet except fees). */
 export async function bondV2Settle(d: BondV2Deps, deal: string) {
   if (!d.signer) return refused(['no wallet configured (X402_KEYPAIR_PATH)']);
@@ -382,9 +380,13 @@ export async function bondV2Settle(d: BondV2Deps, deal: string) {
       id = await tx.send();
       record(d, 'v2-settle', deal, { signed: true, result: 'paid', settlementTx: id, amount: '0' }, a.mint);
     } catch (e) {
-      // Signed and sent: recorded even when the result is not known (fees may have been paid)
-      record(d, 'v2-settle', deal, { signed: true, result: 'unknown', settlementTx: tx.id, amount: '0', reasons: [(e as Error).message.slice(0, 200)] }, a.mint);
-      return { result: 'failed' as const, deal, transaction: tx.id, reasons: [(e as Error).message] };
+      // Signed and sent: recorded even when the result is not known (fees may have been paid). Only a rejection on chain is
+      // reported as failed; a send or confirmation error may still land, so it is reported as unknown (harnesses treat
+      // failed as "nothing changed")
+      const msg = (e as Error).message;
+      record(d, 'v2-settle', deal, { signed: true, result: onChainFailure(msg) ? 'failed' : 'unknown', settlementTx: tx.id, amount: '0', reasons: [msg.slice(0, 200)] }, a.mint);
+      if (onChainFailure(msg)) return { result: 'failed' as const, deal, transaction: tx.id, reasons: [msg] };
+      return { result: 'unknown' as const, deal, transaction: tx.id, reasons: [msg], next: settleMayLand };
     }
   }
   if (!sellerIx) return { result: 'done' as const, deal, transaction: id, settledNow: st.state !== 'Settled' };
@@ -400,7 +402,9 @@ export async function bondV2Settle(d: BondV2Deps, deal: string) {
       record(d, 'v2-settle', deal, { signed: true, result: 'unknown', settlementTx: tx2.id, amount: '0', reasons: [(e as Error).message.slice(0, 200)] }, a.mint);
       return { result: 'done' as const, deal, transaction: id, settledNow: st.state !== 'Settled', sellerClaim: 'failed' as const, sellerClaimReasons: [(e as Error).message] };
     }
-    record(d, 'v2-settle', deal, { signed: true, result: 'unknown', settlementTx: tx2.id, amount: '0', reasons: [(e as Error).message.slice(0, 200)] }, a.mint);
-    return { result: 'failed' as const, deal, transaction: tx2.id, reasons: [(e as Error).message] };
+    const msg = (e as Error).message;
+    record(d, 'v2-settle', deal, { signed: true, result: onChainFailure(msg) ? 'failed' : 'unknown', settlementTx: tx2.id, amount: '0', reasons: [msg.slice(0, 200)] }, a.mint);
+    if (onChainFailure(msg)) return { result: 'failed' as const, deal, transaction: tx2.id, reasons: [msg] };
+    return { result: 'unknown' as const, deal, transaction: tx2.id, reasons: [msg], next: settleMayLand };
   }
 }

@@ -1,0 +1,790 @@
+{
+ "about": "eip155 block of the shared bond-extension vectors (draft revision 3, Network rules eip155:*), no binding profile. Each verify case lists the batch answers in order; \"TRANSPORT\" means the request fails before an answer. Read 1 = [eth_chainId, eth_getBlockByNumber(\"safe\", false)]; read 2 = [eth_call decimals(), eth_call balanceOf(bondAccount)] on asset at the safe block number. A revert or a non-32-byte answer is bond_not_token_account; any other RPC error is bond_read_failed. bondAccount must equal seller (case-insensitive). A pass is funding_visible only: allowances granted from bondAccount are not visible.",
+ "deps": {
+  "supportedNetworks": [
+   "eip155:8453"
+  ],
+  "trustedPrograms": [
+   "0x00000000000000000000000000000000b0bd0002"
+  ],
+  "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "evmUsdc": {
+   "eip155:8453": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+  }
+ },
+ "verify": [
+  {
+   "name": "verified usdc on base",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": true,
+    "code": null,
+    "codes": [],
+    "balance": "5000000",
+    "coverUsd": 5.0,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "network not supported (no read)",
+   "info": {
+    "network": "eip155:1",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [],
+   "expect": {
+    "verified": false,
+    "code": "bond_network_unsupported",
+    "codes": [
+     "bond_network_unsupported"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "program not trusted (no read)",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000deadbeef",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [],
+   "expect": {
+    "verified": false,
+    "code": "bond_program_untrusted",
+    "codes": [
+     "bond_program_untrusted"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "trusted program in other letter case",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000B0BD0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": true,
+    "code": null,
+    "codes": [],
+    "balance": "5000000",
+    "coverUsd": 5.0,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "seller not an evm address (no read)",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "Se11erAddr1111111111111111111111111111111111",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [],
+   "expect": {
+    "verified": false,
+    "code": "bond_invalid",
+    "codes": [
+     "bond_invalid"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "transport failure on first read",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    "TRANSPORT"
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "rpc endpoint on another chain",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x1"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "safe block not available",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "error": {
+       "code": -32602,
+       "message": "unknown block tag"
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "first answer not a batch",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": "0x2105"
+    }
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "asset has no code",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_not_token_account",
+    "codes": [
+     "bond_not_token_account"
+    ],
+    "coverUsd": null,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "decimals reverts",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "error": {
+       "code": 3,
+       "message": "execution reverted"
+      }
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_not_token_account",
+    "codes": [
+     "bond_not_token_account"
+    ],
+    "coverUsd": null,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "rate limited on balanceOf",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "error": {
+       "code": -32005,
+       "message": "limit exceeded"
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "transport failure on second read",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    "TRANSPORT"
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "bond account is not the seller",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x0000000000000000000000000000000000c0ffee",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_owner_mismatch",
+    "codes": [
+     "bond_owner_mismatch"
+    ],
+    "balance": "5000000",
+    "coverUsd": null,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "bond account equals seller in other letter case",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5E11E2000000000000000000000000000000AA01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": true,
+    "code": null,
+    "codes": [],
+    "balance": "5000000",
+    "coverUsd": 5.0,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "below maxCover",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b3f"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_below_max_cover",
+    "codes": [
+     "bond_below_max_cover"
+    ],
+    "balance": "4999999",
+    "coverUsd": null,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "non-usdc asset verified, no usd value",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x4200000000000000000000000000000000000006",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000012"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": true,
+    "code": null,
+    "codes": [],
+    "balance": "5000000",
+    "coverUsd": null,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "batch answers out of order",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x165ec15",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     }
+    ],
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": "0x00000000000000000000000000000000000000000000000000000000004c4b40"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000006"
+     }
+    ]
+   ],
+   "expect": {
+    "verified": true,
+    "code": null,
+    "codes": [],
+    "balance": "5000000",
+    "coverUsd": 5.0,
+    "readAtBlock": 23456789,
+    "readFinality": "safe",
+    "reservedForThisPayment": false
+   }
+  },
+  {
+   "name": "block number past 2^53 is a failed read",
+   "info": {
+    "network": "eip155:8453",
+    "bondProgram": "0x00000000000000000000000000000000b0bd0002",
+    "seller": "0x5e11e2000000000000000000000000000000aa01",
+    "bondAccount": "0x5e11e2000000000000000000000000000000aa01",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "maxCover": "5000000"
+   },
+   "rpc": [
+    [
+     {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": "0x2105"
+     },
+     {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+       "number": "0x20000000000000",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "verified": false,
+    "code": "bond_read_failed",
+    "codes": [
+     "bond_read_failed"
+    ],
+    "coverUsd": null,
+    "reservedForThisPayment": false
+   }
+  }
+ ]
+}

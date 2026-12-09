@@ -52,6 +52,9 @@ Terminal 2 prints a JSON block `{"mcpServers": {"agent402-pay": {"command": "npx
 and the path of the same JSON file in a temp folder. Pass `command`, `args` and `env` unchanged to your framework's stdio MCP
 client (for example `StdioServerParameters` / `MultiServerMCPClient`). The env points at a throwaway buyer key file in that temp
 folder; it is created and deleted by the demo, so do not copy it anywhere or commit it.
+Your harness never needs to open that file: for balance prints, take the buyer and seller addresses from the
+`demo seller … | demo buyer …` line the script prints (the seller is also `X402_BOND_SELLERS` in the env), or have the agent
+call `wallet_status`, and read USDC balances from the fork RPC.
 
 Tools your agent calls, all against the demo seller `http://127.0.0.1:8791`:
 

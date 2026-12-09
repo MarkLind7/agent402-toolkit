@@ -1,6 +1,6 @@
 {
   "name": "@agent402-dev/ai-sdk-tools",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "AI SDK tool that checks an x402 endpoint's 402 answer before an agent pays: format, price, network, payTo and resource URL. Read only, nothing is signed or paid.",
   "author": "Agent402",
@@ -22,6 +22,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@agent402-dev/pay-server": "0.15.8"
+    "@agent402-dev/pay-server": "0.15.9"
   }
 }

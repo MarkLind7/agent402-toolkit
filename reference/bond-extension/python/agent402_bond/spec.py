@@ -12,7 +12,7 @@ import re
 import urllib.request
 from typing import Any, Callable, Iterable, Optional
 
-__all__ = ["FIELDS", "parse_bond_info", "verify_bond_info", "http_post"]
+__all__ = ["FIELDS", "parse_bond_info", "verify_bond_info", "verify_eip155", "http_post"]
 
 FIELDS = ("network", "bondProgram", "seller", "bondAccount", "asset", "maxCover")
 SOLANA_MAINNET_CAIP2 = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -22,6 +22,13 @@ _B58 = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 _DEC = re.compile(r"^[1-9][0-9]{0,19}$")
 _DIGITS = re.compile(r"^[0-9]+$")
 _MAX_SAFE = 2**53 - 1
+_EVM_ADDR = re.compile(r"^0x[0-9a-fA-F]{40}$")
+_EIP155 = re.compile(r"^eip155:([1-9][0-9]{0,18})$")
+_WORD = re.compile(r"^0x[0-9a-fA-F]{64}$")
+_QTY = re.compile(r"^0x(0|[1-9a-fA-F][0-9a-fA-F]{0,15})$")
+EVM_FINALITY = "safe"
+SEL_DECIMALS = "0x313ce567"  # decimals()
+SEL_BALANCE_OF = "0x70a08231"  # balanceOf(address)
 
 
 def parse_bond_info(extensions: Any) -> Optional[dict]:
@@ -54,16 +61,22 @@ def _result(codes: list, extra: Optional[dict] = None) -> dict:
     r.update(extra or {})
     r.setdefault("coverUsd", None)
     # keep key order stable: verified, code, codes, balance?, coverUsd, readAtSlot?, readCommitment?
-    order = ["verified", "code", "codes", "balance", "coverUsd", "readAtSlot", "readCommitment"]
+    order = ["verified", "code", "codes", "balance", "coverUsd", "readAtSlot", "readCommitment", "readAtBlock", "readFinality"]
     out = {k: r[k] for k in order if k in r}
     out["reservedForThisPayment"] = False
     return out
 
 
 def verify_bond_info(info: dict, trusted_programs: Iterable[str], usdc_mint: str, post: Callable[[dict], Any],
-                     supported_networks: Iterable[str] = (SOLANA_MAINNET_CAIP2,)) -> dict:
-    """Check a parsed `info` against client policy and the chain. `post(body)` sends one JSON-RPC request."""
+                     supported_networks: Iterable[str] = (SOLANA_MAINNET_CAIP2,),
+                     evm_usdc: Optional[dict] = None) -> dict:
+    """Check a parsed `info` against client policy and the chain. `post(body)` sends one JSON-RPC request
+    (a batch list on `eip155:*`). `evm_usdc` maps an `eip155:<id>` network to its USDC address (for coverUsd)."""
     if info["network"] not in set(supported_networks):
+        return _result(["bond_network_unsupported"])
+    if info["network"].startswith("eip155:"):
+        return verify_eip155(info, trusted_programs, post, evm_usdc)
+    if not info["network"].startswith("solana:"):
         return _result(["bond_network_unsupported"])
     if info["bondProgram"] not in set(trusted_programs):
         return _result(["bond_program_untrusted"])
@@ -117,4 +130,86 @@ def verify_bond_info(info: dict, trusted_programs: Iterable[str], usdc_mint: str
     extra = {"balance": str(balance), **at}
     if not codes and info["asset"] == usdc_mint:
         extra["coverUsd"] = int(info["maxCover"]) / 1e6
+    return _result(codes, extra)
+
+
+def _rpc_items(answer: Any, n: int) -> Optional[list]:
+    """A batch answer as a list ordered by id 1..n, or None when it is not one."""
+    if not isinstance(answer, list) or len(answer) != n:
+        return None
+    by_id = {a.get("id"): a for a in answer if isinstance(a, dict)}
+    items = [by_id.get(i) for i in range(1, n + 1)]
+    return items if all(isinstance(a, dict) for a in items) else None
+
+
+def _reverted(item: dict) -> bool:
+    err = item.get("error")
+    if not isinstance(err, dict):
+        return False
+    msg = err.get("message")
+    return err.get("code") == 3 or (isinstance(msg, str) and "revert" in msg.lower())
+
+
+def verify_eip155(info: dict, trusted_programs: Iterable[str], post: Callable[[Any], Any],
+                  evm_usdc: Optional[dict] = None, finality: str = EVM_FINALITY) -> dict:
+    """`eip155:*` network rules of the draft (revision 3), without a binding profile.
+
+    Two batch reads: (1) eth_chainId + eth_getBlockByNumber(<finality>) to fix the read block, (2) ERC-20 decimals()
+    and balanceOf(bondAccount) at that block. Addresses compare case-insensitively (no EIP-55 check). Allowances
+    granted from bondAccount cannot be listed from chain state, so a pass is `funding_visible` only.
+    """
+    m = _EIP155.fullmatch(info["network"])
+    if not m:
+        return _result(["bond_network_unsupported"])
+    chain_id = int(m.group(1))
+    if info["bondProgram"].lower() not in {str(p).lower() for p in trusted_programs}:
+        return _result(["bond_program_untrusted"])
+    if not all(_EVM_ADDR.fullmatch(info[k]) for k in ("bondProgram", "seller", "bondAccount", "asset")):
+        return _result(["bond_invalid"])
+    try:
+        first = post([{"jsonrpc": "2.0", "id": 1, "method": "eth_chainId", "params": []},
+                      {"jsonrpc": "2.0", "id": 2, "method": "eth_getBlockByNumber", "params": [finality, False]}])
+    except Exception:  # noqa: BLE001 — any transport failure is retryable
+        return _result(["bond_read_failed"])
+    items = _rpc_items(first, 2)
+    if items is None:
+        return _result(["bond_read_failed"])
+    cid, blk = items[0].get("result"), items[1].get("result")
+    # A wrong-chain RPC endpoint cannot read the declared network: retryable with another endpoint, not a verdict.
+    if not (isinstance(cid, str) and _QTY.fullmatch(cid) and int(cid, 16) == chain_id):
+        return _result(["bond_read_failed"])
+    num = blk.get("number") if isinstance(blk, dict) else None
+    if not (isinstance(num, str) and _QTY.fullmatch(num) and int(num, 16) <= _MAX_SAFE):
+        return _result(["bond_read_failed"])
+    at = {"readAtBlock": int(num, 16), "readFinality": finality}
+    asset, holder = info["asset"].lower(), info["bondAccount"].lower()
+    try:
+        second = post([{"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{"to": asset, "data": SEL_DECIMALS}, num]},
+                       {"jsonrpc": "2.0", "id": 2, "method": "eth_call",
+                        "params": [{"to": asset, "data": SEL_BALANCE_OF + "0" * 24 + holder[2:]}, num]}])
+    except Exception:  # noqa: BLE001
+        return _result(["bond_read_failed"])
+    items = _rpc_items(second, 2)
+    if items is None:
+        return _result(["bond_read_failed"])
+    # A non-revert error (rate limit, node fault) is a failed read; a revert or a non-word answer means asset is not ERC-20.
+    if any("error" in it and not _reverted(it) for it in items):
+        return _result(["bond_read_failed"])
+    dec_raw, bal_raw = items[0].get("result"), items[1].get("result")
+    codes: list = []
+    decimals = int(dec_raw, 16) if isinstance(dec_raw, str) and _WORD.fullmatch(dec_raw) else None
+    balance = int(bal_raw, 16) if isinstance(bal_raw, str) and _WORD.fullmatch(bal_raw) else None
+    if decimals is None or decimals > 255 or balance is None or balance >= 2**128:
+        codes.append("bond_not_token_account")
+        if holder != info["seller"].lower():
+            codes.append("bond_owner_mismatch")
+        return _result(codes, at)
+    if holder != info["seller"].lower():
+        codes.append("bond_owner_mismatch")
+    if balance < int(info["maxCover"]):
+        codes.append("bond_below_max_cover")
+    extra = {"balance": str(balance), **at}
+    usdc = (evm_usdc or {}).get(info["network"])
+    if not codes and isinstance(usdc, str) and usdc.lower() == asset:
+        extra["coverUsd"] = int(info["maxCover"]) / 10 ** decimals
     return _result(codes, extra)

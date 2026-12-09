@@ -45,6 +45,13 @@ as cover reserved for one payment.
 
 - `test-vectors-spec.json` — spec form (`extensions.bond.info`): 11 parse cases, 18 verify cases, all 10 codes used. A passing check shows only that `seller` holds at least `maxCover` at the read slot; nothing in it binds the account to `bondProgram`, and buyers have no claim on it until a deal in that program locks funds.
   Regenerate with `python3 tools/make_spec_vectors.py out.json`; `out.json` must be byte-identical to the committed file.
+- `test-vectors-spec-eip155.json` — EVM block (`eip155:*` network rules, draft revision 3): 19 verify cases.
+  All four implement it: Python `verify_bond_info(..., evm_usdc)`, TypeScript `policy.evmUsdc`, Go
+  `SpecPolicy.EVMUSDC` + `PostBatch`, Rust `verify_eip155(info, policy, evm_usdc, post)` (Rust's single-read
+  `verify_bond_info` reports `bond_network_unsupported` for `eip155:*`). Two batch reads at the
+  `safe` block (chain id + block number, then ERC-20 `decimals()` + `balanceOf(bondAccount)`); `bondAccount` must
+  equal `seller`. A pass is weaker than on Solana: allowances granted from `bondAccount` cannot be listed from chain
+  state. Regenerate with `python3 tools/make_spec_vectors_eip155.py out.json`.
 - `test-vectors.json` — the earlier flat form (`extensions.bond`, scheme `agent402-bond-v2`) still emitted by our own
   seller; kept until sellers move to the spec form.
 

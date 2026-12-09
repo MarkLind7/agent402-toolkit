@@ -71,8 +71,15 @@ async function sendWeb3(t: Transaction, signers: Keypair[]) {
 const nowChain = async () => Buffer.from((await conn.getAccountInfo(new PublicKey('SysvarC1ock11111111111111111111111111111111'), 'confirmed'))!.data).readBigInt64LE(32);
 const bal = async (a: PublicKey) => { try { return (await getAccount(conn, a, 'confirmed', TOKEN_PROGRAM_ID)).amount; } catch { return 0n; } };
 async function timeTravel(target: bigint) {
-  await cheat('surfnet_timeTravel', [{ absoluteTimestamp: Number(target) * 1000 }]);
-  if ((await nowChain()) < target) await cheat('surfnet_timeTravel', [{ absoluteTimestamp: Number(target) }]);
+  // A fork whose clock already passed the target needs no travel (Surfpool refuses a timestamp in the past).
+  if ((await nowChain()) >= target) return;
+  let err: Error | undefined;
+  try { await cheat('surfnet_timeTravel', [{ absoluteTimestamp: Number(target) * 1000 }]); } catch (e) { err = e as Error; }
+  if ((await nowChain()) < target) {
+    try { await cheat('surfnet_timeTravel', [{ absoluteTimestamp: Number(target) }]); } catch (e) { err = e as Error; }
+  }
+  const now = await nowChain();
+  if (now < target) throw new Error(`could not move the fork clock to ${target} (now ${now})${err ? `: ${err.message}` : ''}; restart Surfpool for a fresh fork and run again`);
 }
 
 // --- wallets: throwaway keys, funded on the fork like the mainnet demo wallets (5 USDC + 0.025 SOL each)

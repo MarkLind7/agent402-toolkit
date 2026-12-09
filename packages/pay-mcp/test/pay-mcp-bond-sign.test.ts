@@ -54,7 +54,7 @@ function dealBytes(o: { mark?: bigint; confirm?: bigint; paid?: boolean; outcome
 }
 
 interface Setup { deps: BondSignDeps; sent: Uint8Array[]; signed: () => number; history: ReturnType<typeof jsonlHistory> }
-async function setup(env: Record<string, string> = {}, opts: { confirm?: Awaited<ReturnType<Confirm>>; clock?: bigint; deal?: Uint8Array; wallet?: Keypair | null; sendFails?: boolean } = {}): Promise<Setup> {
+async function setup(env: Record<string, string> = {}, opts: { confirm?: Awaited<ReturnType<Confirm>>; clock?: bigint; deal?: Uint8Array; wallet?: Keypair | null; sendFails?: boolean | string } = {}): Promise<Setup> {
   const policy = policyFromEnv({ X402_MAX_USD_PER_DAY: '100', ...env });
   const history = jsonlHistory(join(mkdtempSync(join(tmpdir(), 'bond-')), 'h.jsonl'), () => policy.mints);
   const kp = opts.wallet === undefined ? buyerKp : opts.wallet;
@@ -63,7 +63,7 @@ async function setup(env: Record<string, string> = {}, opts: { confirm?: Awaited
   const sent: Uint8Array[] = [];
   const rpc: BondRpc = {
     async latestBlockhash() { return BH; },
-    async sendAndConfirm(tx) { if (opts.sendFails) throw new Error('boom'); sent.push(tx); return 'SIG'; },
+    async sendAndConfirm(tx) { if (opts.sendFails) throw new Error(typeof opts.sendFails === 'string' ? opts.sendFails : 'boom'); sent.push(tx); return 'SIG'; },
   };
   const deps: BondSignDeps = {
     policy,
@@ -162,8 +162,15 @@ describe('bond_open', () => {
     const s = await setup({ X402_BOND_CONFIRM_ABOVE_USD: '25' }, { confirm: 'unsupported' });
     expect((await bondOpen(s.deps, sellerOpenTx([bc.open(ref(), terms())]))).result).toBe('opened');
   });
-  it('a failed send is recorded as signed (counts toward limits)', async () => {
+  it('a send error with an unclear outcome is "unknown", recorded as signed (counts toward limits)', async () => {
     const s = await setup({}, { sendFails: true });
+    const r = await bondOpen(s.deps, sellerOpenTx([bc.open(ref(), terms())]));
+    expect(r).toMatchObject({ result: 'unknown' });
+    expect(JSON.stringify(r)).toContain('bond_deal_status');
+    expect(s.history.list(1)[0]).toMatchObject({ signed: true, result: 'unknown', amount: '5000000' });
+  });
+  it('an on-chain or preflight refusal is "failed"', async () => {
+    const s = await setup({}, { sendFails: 'rpc sendTransaction: Transaction simulation failed: insufficient funds' });
     expect((await bondOpen(s.deps, sellerOpenTx([bc.open(ref(), terms())]))).result).toBe('failed');
     expect(s.history.list(1)[0]).toMatchObject({ signed: true, result: 'failed' });
   });
@@ -195,6 +202,15 @@ describe('bond_confirm_and_pay', () => {
       expect(s.sent.length).toBe(0);
     }
   });
+  it('a send error with an unclear outcome is "unknown" (check bond_deal_status before calling again); an on-chain refusal is "failed"', async () => {
+    const u = await setup({}, { deal: dealBytes({ mark: NOW + 10n }), clock: NOW + 100n, sendFails: true });
+    const r = await bondConfirmAndPay(u.deps, deal);
+    expect(r).toMatchObject({ result: 'unknown', deal });
+    expect(JSON.stringify(r)).toContain('bond_deal_status');
+    expect(u.history.list(1)[0]).toMatchObject({ signed: true, result: 'unknown' });
+    const f = await setup({}, { deal: dealBytes({ mark: NOW + 10n }), clock: NOW + 100n, sendFails: 'transaction SIG failed: custom program error' });
+    expect((await bondConfirmAndPay(f.deps, deal)).result).toBe('failed');
+  });
 });
 
 describe('bond_settle', () => {
@@ -205,6 +221,20 @@ describe('bond_settle', () => {
     expect(r).toMatchObject({ result: 'settled', outcome: 'delivered', toSeller: '7 USDC' });
     const tx = Transaction.from(Buffer.from(s.sent[0]));
     expect(tx.instructions.map((i) => i.data.toString('hex'))).toEqual(bc.settleAndClaim(ref()).map((i) => i.data.toString('hex')));
+  });
+  it('send errors with an unclear outcome are "unknown"; only on-chain or preflight refusals are "failed"', async () => {
+    const u = await setup({}, { deal: dealBytes({ mark: NOW + 10n, confirm: NOW + 20n, paid: true }), clock: NOW + 30n, sendFails: true });
+    const r = await bondSettle(u.deps, deal);
+    expect(r).toMatchObject({ result: 'unknown', deal });
+    expect(JSON.stringify(r)).toContain('bond_deal_status');
+    const f = await setup({}, { deal: dealBytes({ mark: NOW + 10n, confirm: NOW + 20n, paid: true }), clock: NOW + 30n, sendFails: 'rpc sendTransaction: Transaction simulation failed: Blockhash not found' });
+    expect((await bondSettle(f.deps, deal)).result).toBe('failed');
+  });
+  it('an open whose send errored but whose deal is on chain is reported as opened', async () => {
+    const s = await setup({}, { deal: dealBytes(), sendFails: true });
+    const r = await bondOpen(s.deps, sellerOpenTx([bc.open(ref(), terms())]));
+    expect(r).toMatchObject({ result: 'opened', transaction: null });
+    expect(s.history.list(1)[0]).toMatchObject({ signed: true, result: 'paid' });
   });
   it('refuses when not settleable yet or when this wallet is not a party', async () => {
     const early = await setup({}, { deal: dealBytes(), clock: NOW + 10n });

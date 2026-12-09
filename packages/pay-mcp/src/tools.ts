@@ -132,7 +132,7 @@ export function formElicitationSupported(cap: unknown): boolean {
 }
 
 export function createPayServer(d: PayServerDeps): McpServer {
-  const server = new McpServer({ name: 'a402-pay', version: '0.21.0' }, d.mcpTasks ? taskServerOptions() : undefined);
+  const server = new McpServer({ name: 'a402-pay', version: '0.21.1' }, d.mcpTasks ? taskServerOptions() : undefined);
   const confirm = async (message: string, label = 'Approve this payment or deposit as described above'): Promise<ConfirmAnswer> => {
     if (!formElicitationSupported(server.server.getClientCapabilities()?.elicitation)) return 'unsupported';
     try {
@@ -325,19 +325,19 @@ export function createPayServer(d: PayServerDeps): McpServer {
   const DEAL_V2 = ADDR.describe('Bond v2 deal account address (base58), as returned by bond_v2_start.');
   server.tool(
     'bond_open',
-    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond, buyer side. Sign an `open` transaction that the seller built and signed as fee payer (base64, legacy). Before signing, the instruction is rebuilt for this wallet from its own terms and must match byte for byte (one instruction, seller and this wallet as the only signers, USDC or an enabled PREQ deal). Rules: seller in X402_BOND_SELLERS, price at most X402_BOND_MAX_USD (PREQ: X402_BOND_MAX_PREQ_ATOMIC), seller bond at least X402_BOND_MIN_SELLER_BOND_BPS (default 5%), delivery within X402_BOND_MAX_DAYS (default 30), the deposit within the daily cap of its asset, and human confirmation (by default always). Empty settings refuse everything. Locks this wallet\'s deposit in the deal vault. Usually called for you by bond_job_start; call it directly only with a transaction a seller sent you outside the Job Protocol.',
+    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond, buyer side. Sign an `open` transaction that the seller built and signed as fee payer (base64, legacy). Before signing, the instruction is rebuilt for this wallet from its own terms and must match byte for byte (one instruction, seller and this wallet as the only signers, USDC or an enabled PREQ deal). Rules: seller in X402_BOND_SELLERS, price at most X402_BOND_MAX_USD (PREQ: X402_BOND_MAX_PREQ_ATOMIC), seller bond at least X402_BOND_MIN_SELLER_BOND_BPS (default 5%), delivery within X402_BOND_MAX_DAYS (default 30), the deposit within the daily cap of its asset, and human confirmation (by default always). Empty settings refuse everything. Locks this wallet\'s deposit in the deal vault. Usually called for you by bond_job_start; call it directly only with a transaction a seller sent you outside the Job Protocol. "unknown" means the open may still land: check bond_deal_status before asking the seller for a new one.',
     { transaction: z.string().min(100).max(4000).describe('The seller-signed open transaction, base64 (legacy format).') },
     async ({ transaction }) => { const b = bondDeps(); if (!b) return noBond(); const r = await withSpendLock(() => bondOpen(b, transaction)); return out(r, r.result !== 'opened'); },
   );
   server.tool(
     'bond_confirm_and_pay',
-    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond, buyer side. Confirm receipt and pay the balance (price minus deposit) directly to the seller. Only for deals where this wallet is the buyer, before the buyer deadline, within the daily cap of the deal asset, with human confirmation (by default always). Confirming releases the seller bond and the deposit to the seller; the program does not judge quality. Bond v1 only (for v2 deals use bond_v2_accept). Call it after bond_job_result and only for work you checked. Returns result "confirmed_and_paid" with the transaction; any other result is an error (check bond_deal_status).',
+    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond, buyer side. Confirm receipt and pay the balance (price minus deposit) directly to the seller. Only for deals where this wallet is the buyer, before the buyer deadline, within the daily cap of the deal asset, with human confirmation (by default always). Confirming releases the seller bond and the deposit to the seller; the program does not judge quality. Bond v1 only (for v2 deals use bond_v2_accept). Call it after bond_job_result and only for work you checked. Returns result "confirmed_and_paid" with the transaction; any other result is an error (check bond_deal_status), and "unknown" means it may still land.',
     { deal: DEAL },
     async ({ deal }) => { const b = bondDeps(); if (!b) return noBond(); const r = await withSpendLock(() => bondConfirmAndPay(b, deal)); return out(r, r.result !== 'confirmed_and_paid'); },
   );
   server.tool(
     'bond_settle',
-    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond v1. Settle a deal whose outcome is fixed by signatures and time, then send both claims in the same transaction (buyer share, then seller share). Use it after a deadline has passed (see bond_deal_status for when settlement opens); after bond_confirm_and_pay no settle is needed. Only for deals where this wallet is the buyer or the seller; this wallet pays only the network fee. Returns result "settled" with the transaction; anything else (for example not yet settleable) is an error. For v2 deals use bond_v2_settle.',
+    'Legacy Bond v1 (new deals use the bond_v2_* tools). Agent402 Bond v1. Settle a deal whose outcome is fixed by signatures and time, then send both claims in the same transaction (buyer share, then seller share). Use it after a deadline has passed (see bond_deal_status for when settlement opens); after bond_confirm_and_pay no settle is needed. Only for deals where this wallet is the buyer or the seller; this wallet pays only the network fee. Returns result "settled" with the transaction; anything else (for example not yet settleable) is an error, and "unknown" means a sent settlement may still land: check bond_deal_status before calling it again. For v2 deals use bond_v2_settle.',
     { deal: DEAL },
     async ({ deal }) => { const b = bondDeps(); if (!b) return noBond(); const r = await withSpendLock(() => bondSettle(b, deal)); return out(r, r.result !== 'settled'); },
   );
@@ -421,7 +421,7 @@ export function createPayServer(d: PayServerDeps): McpServer {
     );
     server.tool(
       'bond_v2_settle',
-      'Agent402 Bond v2. Once time has decided the outcome (or after accept or another decision), settle if needed and claim what each side is owed to their recorded payout accounts; the last claim closes the deal and returns the rent. No funds leave this wallet except the network fee. Returns result "done" or "nothing_to_do"; anything else (for example the outcome is not decided yet) is an error. For v1 deals use bond_settle.',
+      'Agent402 Bond v2. Once time has decided the outcome (or after accept or another decision), settle if needed and claim what each side is owed to their recorded payout accounts; the last claim closes the deal and returns the rent. No funds leave this wallet except the network fee. Returns result "done" or "nothing_to_do"; anything else (for example the outcome is not decided yet) is an error, and "unknown" means a sent settlement may still land: check bond_v2_job_status before calling it again. For v1 deals use bond_settle.',
       { deal: DEAL_V2 },
       async ({ deal }) => { const b = v2Deps(); if (!b) return noBond(); const r = await bondV2Settle(b, deal); return out(r, r.result !== 'done' && r.result !== 'nothing_to_do'); },
     );

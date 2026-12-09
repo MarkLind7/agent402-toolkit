@@ -128,6 +128,11 @@ export function record(d: BondSignDeps, action: string, deal: string, e: Partial
 }
 
 /** Daily cap of the deal's asset and the payment count, shared with x402 payments; with `recipient`, also the per-recipient daily caps. */
+/** The transaction reached the chain and failed there, or the RPC refused it in preflight (simulation failed, too little
+ * balance): nothing was sent or no tokens moved. Other RPC errors stay "unknown": a gateway may answer an error after
+ * forwarding the transaction, so it may still land. */
+export const onChainFailure = (msg: string) => /^transaction \S+ failed: /.test(msg) || /^rpc sendTransaction: .*(simulation failed|Blockhash not found|insufficient (funds|lamports))/i.test(msg);
+
 export function dailyCheck(d: BondSignDeps, a: BondAsset, amount: bigint, recipient?: string): string[] {
   const t = d.history.today(d.now?.());
   const out: string[] = [];
@@ -219,8 +224,19 @@ export async function bondOpen(d: BondSignDeps, txBase64: string) {
     record(d, 'open', deal, { amount: t.buyerDeposit.toString(), payTo: seller, signed: true, result: 'paid', settlementTx: id }, asset.mint);
     return { result: 'opened' as const, deal, transaction: id, asset: asset.symbol, deposit: fmt(asset, t.buyerDeposit), balanceLater: fmt(asset, t.price - t.buyerDeposit), deliverBy: new Date(Number(t.deliverBy) * 1000).toISOString() };
   } catch (e) {
-    record(d, 'open', deal, { amount: t.buyerDeposit.toString(), payTo: seller, signed: true, result: 'failed', reasons: [(e as Error).message] }, asset.mint);
-    return { result: 'failed' as const, deal, reasons: [(e as Error).message] };
+    const msg = (e as Error).message;
+    // The transaction may have landed even though sending or confirming failed: look at the chain before calling it failed
+    const onChain = await readDeal(d, deal).catch(() => undefined);
+    if (onChain) {
+      record(d, 'open', deal, { amount: t.buyerDeposit.toString(), payTo: seller, signed: true, result: 'paid', reasons: [msg] }, asset.mint);
+      return { result: 'opened' as const, deal, transaction: null, asset: asset.symbol, deposit: fmt(asset, t.buyerDeposit), balanceLater: fmt(asset, t.price - t.buyerDeposit), deliverBy: new Date(Number(t.deliverBy) * 1000).toISOString(),
+        note: 'The deal is on chain although confirmation failed.' };
+    }
+    const failed = onChainFailure(msg);
+    record(d, 'open', deal, { amount: t.buyerDeposit.toString(), payTo: seller, signed: true, result: failed ? 'failed' : 'unknown', reasons: [msg] }, asset.mint);
+    if (failed) return { result: 'failed' as const, deal, reasons: [msg] };
+    return { result: 'unknown' as const, deal, reasons: [msg],
+      next: `Do not ask the seller for a new open yet: this one may still land. Check the deal with bond_deal_status for ${deal} in a minute.` };
   }
 }
 
@@ -271,8 +287,12 @@ export async function bondConfirmAndPay(d: BondSignDeps, deal: string) {
     record(d, 'confirm_and_pay', deal, { amount: balance.toString(), payTo: a.seller, signed: true, result: 'paid', settlementTx: id }, asset.mint);
     return { result: 'confirmed_and_paid' as const, deal, transaction: id, paid: fmt(asset, balance), next: 'Anyone may now settle (bond_settle).' };
   } catch (e) {
-    record(d, 'confirm_and_pay', deal, { amount: balance.toString(), payTo: a.seller, signed: true, result: 'failed', reasons: [(e as Error).message] }, asset.mint);
-    return { result: 'failed' as const, deal, reasons: [(e as Error).message] };
+    const msg = (e as Error).message;
+    const failed = onChainFailure(msg);
+    record(d, 'confirm_and_pay', deal, { amount: balance.toString(), payTo: a.seller, signed: true, result: failed ? 'failed' : 'unknown', reasons: [msg] }, asset.mint);
+    if (failed) return { result: 'failed' as const, deal, reasons: [msg] };
+    return { result: 'unknown' as const, deal, transaction: tx.id, reasons: [msg],
+      next: `This confirm + pay may still land. Check bond_deal_status for ${deal} before calling it again (a second call is refused once the confirmation is on chain).` };
   }
 }
 
@@ -309,6 +329,10 @@ export async function bondSettle(d: BondSignDeps, deal: string) {
       };
     } catch (e) { errors.push((e as Error).message); }
   }
-  record(d, 'settle', deal, { amount: '0', payTo: a.seller, signed: true, result: 'failed', reasons: errors }, asset.mint);
-  return { result: 'failed' as const, deal, reasons: errors };
+  // Each attempt can land after an error that is not an on-chain or preflight refusal
+  const failed = errors.every(onChainFailure);
+  record(d, 'settle', deal, { amount: '0', payTo: a.seller, signed: true, result: failed ? 'failed' : 'unknown', reasons: errors }, asset.mint);
+  if (failed) return { result: 'failed' as const, deal, reasons: errors };
+  return { result: 'unknown' as const, deal, reasons: errors,
+    next: `A sent settlement may still land. Check bond_deal_status for ${deal} before calling bond_settle again (calling it again is harmless).` };
 }
