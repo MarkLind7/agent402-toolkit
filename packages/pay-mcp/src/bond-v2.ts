@@ -56,6 +56,14 @@ export function resolveV2Program(env: BondV2Env, rpcUrl: string): string | null 
 export interface BondV2Deps extends BondSignDeps { fetch: typeof fetch; v2Program: string; v2: BondV2Policy }
 
 const join = (base: string, p: string) => base.replace(/\/+$/, '') + p;
+/** A failed quote whose URL already ends in an endpoint path: say which base URL to pass (no extra request, no rewrite). */
+export function baseUrlHint(url: string): string {
+  let u: URL;
+  try { u = new URL(url); } catch { return ''; }
+  const m = /^(.*)\/(quote|open|deliver)\/*$/.exec(u.pathname);
+  if (!m) return '';
+  return ` (pass the seller base URL ${u.origin}${m[1]} — this tool adds /quote, /open and /deliver itself)`;
+}
 async function getJson(d: BondV2Deps, url: string, init?: RequestInit, ms = 30_000): Promise<{ status: number; body: unknown }> {
   // redirect: 'error' — the seller URL passed the domain allowlist; a redirect could send the request (and its body) elsewhere
   const r = await d.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ms) });
@@ -97,7 +105,7 @@ async function fetchQuote(d: BondV2Deps, url: string): Promise<{ quote: JobQuote
   const dc = domainCheck(d.policy, url);
   if (!dc.ok) return { refused: [`domain not allowed: ${dc.reason} (X402_ALLOWED_DOMAINS)`] };
   const { status, body } = await getJson(d, join(url, '/quote'));
-  if (status !== 200) return { refused: [`quote: HTTP ${status}`] };
+  if (status !== 200) return { refused: [`quote: HTTP ${status}${baseUrlHint(url)}`] };
   const bad = checkJobQuoteV2(body);
   return bad.length ? { refused: bad.map((x) => `quote: ${x}`) } : { quote: body as JobQuoteV2 };
 }
