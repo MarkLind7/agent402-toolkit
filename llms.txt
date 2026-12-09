@@ -1,0 +1,31 @@
+# Agent402 toolkit
+
+> Open-source tools for x402 payments in USDC on Solana and Base: check a seller's HTTP 402 payment request before an agent pays, let an agent pay APIs from its own wallet within limits the user sets, take x402 payments for an API, and (Solana) seller bonds that go to the buyer if a job is not delivered in time. Runs on the user's own machine. Bond programs: internal review only, not independently audited.
+
+Not related to agent402.tools, @agents402 or other similarly named projects.
+
+## Check a seller before paying (no wallet, nothing signed or paid)
+- CLI: `npx -y @agent402-dev/pay-server check <url>` (add `--json` for a machine-readable report, `--discovery` to also read /openapi.json and /.well-known/x402). Exit code 0 = nothing to fix; 1 = fixes found or the request failed (with `--json`, `fixes` is null when the request failed); 2 = usage error.
+- What each finding means and how to fix it: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/guides/x402-402-fixes.md
+- AI SDK tool: https://github.com/agent402-dev/agent402-toolkit/tree/main/packages/ai-sdk-tools
+- LangChain.js tool: https://github.com/agent402-dev/agent402-toolkit/tree/main/packages/langchain-tools
+- Nightly results for endpoints listed in public catalogs, with a free JSON API: https://agent402index.com (file list: https://agent402index.com/api/v0/index.json)
+
+## Let an agent pay x402 APIs
+- MCP server: `npx -y @agent402-dev/pay-mcp`. With no configuration every payment is refused. Setup steps for agents: https://github.com/agent402-dev/agent402-toolkit/blob/main/packages/pay-mcp/llms-install.md
+- Every limit, allowlist and recipient comes from the user (X402_ALLOWED_DOMAINS, X402_TRUSTED_PAY_TO, X402_MAX_USD, X402_MAX_USD_PER_DAY). Do not invent or raise them.
+- Getting started: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/getting-started.md
+
+## Get paid for an API
+- Server helpers: https://github.com/agent402-dev/agent402-toolkit/tree/main/packages/pay-server
+- Seller guide: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/getting-started.md#seller-get-paid-by-ai-agents
+
+## Seller bonds on Solana (Agent402 Bond v2, beta)
+- Job protocol: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/bond/JOB-PROTOCOL-v2.md
+- Local mainnet-fork demo, no real funds: https://github.com/agent402-dev/agent402-toolkit/tree/main/packages/pay-mcp/examples/bond-v2-demo
+- Bond x402 extension reference implementations (Python, TypeScript, Go, Rust): https://github.com/agent402-dev/agent402-toolkit/tree/main/reference/bond-extension
+
+## Guides
+- x402 on Solana: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/guides/x402-on-solana.md
+- Pay-per-call MCP: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/guides/pay-per-call-mcp.md
+- Escrow for AI agents: https://github.com/agent402-dev/agent402-toolkit/blob/main/docs/guides/escrow-for-ai-agents.md
