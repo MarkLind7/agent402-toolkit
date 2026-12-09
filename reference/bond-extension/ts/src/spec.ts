@@ -16,6 +16,8 @@ export interface SpecVerifyResult {
   verified: boolean;
   code: BondCode | null;
   codes: BondCode[];
+  /** `funding_visible` on a pass, null on any failure. No binding profile is implemented, so never `locked`. */
+  level: 'funding_visible' | null;
   balance?: string;
   coverUsd: number | null;
   readAtSlot?: number;
@@ -56,7 +58,7 @@ export function parseBondInfo(extensions: unknown): SpecParseResult {
 }
 
 function result(codes: BondCode[], extra: Partial<SpecVerifyResult> = {}): SpecVerifyResult {
-  return { verified: codes.length === 0, code: codes[0] ?? null, codes, coverUsd: null, ...extra, reservedForThisPayment: false };
+  return { verified: codes.length === 0, code: codes[0] ?? null, codes, level: codes.length === 0 ? 'funding_visible' : null, coverUsd: null, ...extra, reservedForThisPayment: false };
 }
 
 async function defaultPost(url: string, body: unknown): Promise<unknown> {

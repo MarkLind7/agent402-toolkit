@@ -57,11 +57,12 @@ def http_post(rpc_url: str, timeout: float = 10.0) -> Callable[[dict], Any]:
 
 
 def _result(codes: list, extra: Optional[dict] = None) -> dict:
-    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": codes}
+    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": codes,
+         "level": None if codes else "funding_visible"}  # no binding profile here, so never "locked"
     r.update(extra or {})
     r.setdefault("coverUsd", None)
-    # keep key order stable: verified, code, codes, balance?, coverUsd, readAtSlot?, readCommitment?
-    order = ["verified", "code", "codes", "balance", "coverUsd", "readAtSlot", "readCommitment", "readAtBlock", "readFinality"]
+    # keep key order stable: verified, code, codes, level, balance?, coverUsd, readAtSlot?, readCommitment?
+    order = ["verified", "code", "codes", "level", "balance", "coverUsd", "readAtSlot", "readCommitment", "readAtBlock", "readFinality"]
     out = {k: r[k] for k in order if k in r}
     out["reservedForThisPayment"] = False
     return out

@@ -38,6 +38,10 @@ failing field names. Verify returns `verified: true` only when every check passe
 | `bond_account_state` | frozen or otherwise not usable, has a delegate, or has a close authority other than `seller` | no |
 | `bond_below_max_cover` | balance below `maxCover` | no |
 
+Every verify result also carries `level`: `funding_visible` on a pass, `null` on any failure. These implementations
+have no binding profile for any program, so they never report `locked` or `bond_binding_unverified` (draft step 7);
+a profile for a program is a separate document and a separate implementation.
+
 A balance read is not a reservation: the same balance can back several quotes at once. Do not present a verified bond
 as cover reserved for one payment.
 

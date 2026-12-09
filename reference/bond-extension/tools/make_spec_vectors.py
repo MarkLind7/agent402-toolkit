@@ -45,7 +45,7 @@ def acct(owner=TOKEN, mint=USDC, holder=SELLER, amount="5000000", state="initial
 DELEGATE = "De1egate11111111111111111111111111111111111"
 AT = {"readAtSlot": 123, "readCommitment": "confirmed"}
 def res(codes, balance=None, cover=None, at=True):
-    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": list(codes)}
+    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": list(codes), "level": None if codes else "funding_visible"}
     if balance is not None: r["balance"] = balance
     r["coverUsd"] = cover
     if at: r.update(AT)
@@ -88,7 +88,8 @@ out = {"about": "Shared test vectors for the spec form of the x402 `bond` extens
        "RPC answers are getAccountInfo (jsonParsed, commitment confirmed). When read is false the client must not call the RPC. "
        "Account data that is not a parsed token account, or a balance that is not an integer string, is bond_not_token_account. "
        "A state other than initialized, a delegate, or a close authority other than the seller is bond_account_state (listed once). "
-       "A passing check shows only that the seller holds the balance at the read slot; nothing binds the account to bondProgram.",
+       "A passing check shows only that the seller holds the balance at the read slot; nothing binds the account to bondProgram. "
+       "level is funding_visible on a pass and null on every failure; no binding profile is implemented, so locked and bond_binding_unverified never occur.",
        "deps": {"supportedNetworks": [MAIN], "trustedPrograms": [PROG], "usdcMint": USDC, "tokenPrograms": [TOKEN, "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]},
        "codes": ["bond_invalid", "bond_network_unsupported", "bond_program_untrusted", "bond_read_failed", "bond_account_missing",
                  "bond_not_token_account", "bond_asset_mismatch", "bond_owner_mismatch", "bond_account_state", "bond_below_max_cover"],

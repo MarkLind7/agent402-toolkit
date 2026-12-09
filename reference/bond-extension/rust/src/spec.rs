@@ -63,6 +63,8 @@ fn result(codes: Vec<&str>, extra: Map<String, Value>) -> Value {
     m.insert("verified".into(), Value::Bool(codes.is_empty()));
     m.insert("code".into(), codes.first().map_or(Value::Null, |c| json!(c)));
     m.insert("codes".into(), json!(codes));
+    // No binding profile here, so never "locked".
+    m.insert("level".into(), if codes.is_empty() { json!("funding_visible") } else { Value::Null });
     m.insert("coverUsd".into(), Value::Null);
     m.extend(extra);
     m.insert("reservedForThisPayment".into(), Value::Bool(false));

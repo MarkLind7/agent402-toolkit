@@ -94,8 +94,10 @@ func specResult(codes []string, extra map[string]any) map[string]any {
 	m := map[string]any{"verified": len(codes) == 0, "codes": codes, "coverUsd": nil, "reservedForThisPayment": false}
 	if len(codes) > 0 {
 		m["code"] = codes[0]
+		m["level"] = nil
 	} else {
 		m["code"] = nil
+		m["level"] = "funding_visible" // no binding profile here, so never "locked"
 	}
 	for k, v := range extra {
 		m[k] = v

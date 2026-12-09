@@ -1,5 +1,5 @@
 {
- "about": "eip155 block of the shared bond-extension vectors (draft revision 3, Network rules eip155:*), no binding profile. Each verify case lists the batch answers in order; \"TRANSPORT\" means the request fails before an answer. Read 1 = [eth_chainId, eth_getBlockByNumber(\"safe\", false)]; read 2 = [eth_call decimals(), eth_call balanceOf(bondAccount)] on asset at the safe block number. A revert or a non-32-byte answer is bond_not_token_account; any other RPC error is bond_read_failed. bondAccount must equal seller (case-insensitive). A pass is funding_visible only: allowances granted from bondAccount are not visible.",
+ "about": "eip155 block of the shared bond-extension vectors (draft revision 3, Network rules eip155:*), no binding profile. Each verify case lists the batch answers in order; \"TRANSPORT\" means the request fails before an answer. Read 1 = [eth_chainId, eth_getBlockByNumber(\"safe\", false)]; read 2 = [eth_call decimals(), eth_call balanceOf(bondAccount)] on asset at the safe block number. A revert or a non-32-byte answer is bond_not_token_account; any other RPC error is bond_read_failed. bondAccount must equal seller (case-insensitive). A pass is funding_visible only: allowances granted from bondAccount are not visible. level is funding_visible on a pass and null on every failure; no binding profile is implemented, so locked and bond_binding_unverified never occur.",
  "deps": {
   "supportedNetworks": [
    "eip155:8453"
@@ -56,6 +56,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtBlock": 23456789,
@@ -80,6 +81,7 @@
     "codes": [
      "bond_network_unsupported"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -101,6 +103,7 @@
     "codes": [
      "bond_program_untrusted"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -148,6 +151,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtBlock": 23456789,
@@ -172,6 +176,7 @@
     "codes": [
      "bond_invalid"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -195,6 +200,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -232,6 +238,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -269,6 +276,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -296,6 +304,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -345,6 +354,7 @@
     "codes": [
      "bond_not_token_account"
     ],
+    "level": null,
     "coverUsd": null,
     "readAtBlock": 23456789,
     "readFinality": "safe",
@@ -399,6 +409,7 @@
     "codes": [
      "bond_not_token_account"
     ],
+    "level": null,
     "coverUsd": null,
     "readAtBlock": 23456789,
     "readFinality": "safe",
@@ -453,6 +464,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -491,6 +503,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -540,6 +553,7 @@
     "codes": [
      "bond_owner_mismatch"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtBlock": 23456789,
@@ -590,6 +604,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtBlock": 23456789,
@@ -642,6 +657,7 @@
     "codes": [
      "bond_below_max_cover"
     ],
+    "level": null,
     "balance": "4999999",
     "coverUsd": null,
     "readAtBlock": 23456789,
@@ -692,6 +708,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": null,
     "readAtBlock": 23456789,
@@ -742,6 +759,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtBlock": 23456789,
@@ -782,6 +800,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }

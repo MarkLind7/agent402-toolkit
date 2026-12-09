@@ -1,5 +1,5 @@
 {
- "about": "Shared test vectors for the spec form of the x402 `bond` extension (extensions.bond.info, draft specs/extensions/bond.md). Every reference implementation must produce exactly these results. The client supports Solana mainnet only and trusts deps.trustedPrograms. RPC answers are getAccountInfo (jsonParsed, commitment confirmed). When read is false the client must not call the RPC. Account data that is not a parsed token account, or a balance that is not an integer string, is bond_not_token_account. A state other than initialized, a delegate, or a close authority other than the seller is bond_account_state (listed once). A passing check shows only that the seller holds the balance at the read slot; nothing binds the account to bondProgram.",
+ "about": "Shared test vectors for the spec form of the x402 `bond` extension (extensions.bond.info, draft specs/extensions/bond.md). Every reference implementation must produce exactly these results. The client supports Solana mainnet only and trusts deps.trustedPrograms. RPC answers are getAccountInfo (jsonParsed, commitment confirmed). When read is false the client must not call the RPC. Account data that is not a parsed token account, or a balance that is not an integer string, is bond_not_token_account. A state other than initialized, a delegate, or a close authority other than the seller is bond_account_state (listed once). A passing check shows only that the seller holds the balance at the read slot; nothing binds the account to bondProgram. level is funding_visible on a pass and null on every failure; no binding profile is implemented, so locked and bond_binding_unverified never occur.",
  "deps": {
   "supportedNetworks": [
    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -501,6 +501,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtSlot": 123,
@@ -525,6 +526,7 @@
     "codes": [
      "bond_network_unsupported"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -546,6 +548,7 @@
     "codes": [
      "bond_program_untrusted"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -567,6 +570,7 @@
     "codes": [
      "bond_invalid"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -596,6 +600,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -618,6 +623,7 @@
     "codes": [
      "bond_read_failed"
     ],
+    "level": null,
     "coverUsd": null,
     "reservedForThisPayment": false
    }
@@ -649,6 +655,7 @@
     "codes": [
      "bond_account_missing"
     ],
+    "level": null,
     "coverUsd": null,
     "readAtSlot": 123,
     "readCommitment": "confirmed",
@@ -704,6 +711,7 @@
      "bond_not_token_account",
      "bond_account_state"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -744,6 +752,7 @@
     "codes": [
      "bond_not_token_account"
     ],
+    "level": null,
     "coverUsd": null,
     "readAtSlot": 123,
     "readCommitment": "confirmed",
@@ -799,6 +808,7 @@
      "bond_asset_mismatch",
      "bond_owner_mismatch"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -859,6 +869,7 @@
     "codes": [
      "bond_account_state"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -915,6 +926,7 @@
     "codes": [
      "bond_account_state"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -969,6 +981,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "readAtSlot": 123,
@@ -1025,6 +1038,7 @@
     "codes": [
      "bond_account_state"
     ],
+    "level": null,
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -1080,6 +1094,7 @@
     "codes": [
      "bond_below_max_cover"
     ],
+    "level": null,
     "balance": "4999999",
     "coverUsd": null,
     "readAtSlot": 123,
@@ -1135,6 +1150,7 @@
     "codes": [
      "bond_not_token_account"
     ],
+    "level": null,
     "coverUsd": null,
     "readAtSlot": 123,
     "readCommitment": "confirmed",
@@ -1187,6 +1203,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": 5.0,
     "reservedForThisPayment": false
@@ -1238,6 +1255,7 @@
     "verified": true,
     "code": null,
     "codes": [],
+    "level": "funding_visible",
     "balance": "5000000",
     "coverUsd": null,
     "readAtSlot": 123,

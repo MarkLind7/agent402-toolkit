@@ -24,7 +24,7 @@ def second(dec=word(6), bal=word(5000000)):
     return [a, b]
 AT = {"readAtBlock": BLOCK, "readFinality": "safe"}
 def res(codes, balance=None, cover=None, at=True):
-    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": list(codes)}
+    r = {"verified": not codes, "code": codes[0] if codes else None, "codes": list(codes), "level": None if codes else "funding_visible"}
     if balance is not None: r["balance"] = balance
     r["coverUsd"] = cover
     if at: r.update(AT)
@@ -65,7 +65,8 @@ out = {"about": "eip155 block of the shared bond-extension vectors (draft revisi
        "Each verify case lists the batch answers in order; \"TRANSPORT\" means the request fails before an answer. "
        "Read 1 = [eth_chainId, eth_getBlockByNumber(\"safe\", false)]; read 2 = [eth_call decimals(), eth_call balanceOf(bondAccount)] "
        "on asset at the safe block number. A revert or a non-32-byte answer is bond_not_token_account; any other RPC error is bond_read_failed. "
-       "bondAccount must equal seller (case-insensitive). A pass is funding_visible only: allowances granted from bondAccount are not visible.",
+       "bondAccount must equal seller (case-insensitive). A pass is funding_visible only: allowances granted from bondAccount are not visible. "
+       "level is funding_visible on a pass and null on every failure; no binding profile is implemented, so locked and bond_binding_unverified never occur.",
        "deps": {"supportedNetworks": [BASE], "trustedPrograms": [PROG], "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "evmUsdc": {BASE: USDC}},
        "verify": V}
 json.dump(out, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
